@@ -1,0 +1,153 @@
+---
+title: "Environment Variables Reference for Timify Configuration"
+sidebarTitle: "Environment Variables"
+description: "Complete reference for all environment variables used by Timify, covering the database path, auth secret, and base URL for both development and production."
+---
+
+Timify relies on a small, focused set of environment variables to configure its database connection and authentication layer. You define these in a `.env` file at the root of your project — Next.js picks them up automatically at build time and at runtime via the Node.js process.
+
+## Environment File Setup
+
+Create a `.env` file (or `.env.local` for local overrides) in the project root before running the app. Never commit secrets such as `BETTER_AUTH_SECRET` to version control — add `.env` to your `.gitignore`.
+
+```ini .env
+# ─── Database ─────────────────────────────────────────────
+DB_FILE_NAME=file:./src/db/local.db
+
+# ─── Authentication ────────────────────────────────────────
+BETTER_AUTH_SECRET=replace-this-with-a-random-32-plus-character-string
+BETTER_AUTH_URL=http://localhost:3000
+```
+
+<Note>
+  `.env.local` takes precedence over `.env` in Next.js and is excluded from
+  version control by default. It is the recommended place for secrets in
+  development.
+</Note>
+
+## Variable Reference
+
+<ParamField query="DB_FILE_NAME" type="string" default="file:./src/db/local.db">
+  Path to the SQLite database file, expressed in libsql URL format. The `file:`
+  prefix is required by `@libsql/client`. The path is resolved relative to the
+  project root.
+
+  **Examples:**
+
+  ```ini
+  # Development default — file lives inside the repo
+  DB_FILE_NAME=file:./src/db/local.db
+
+  # Production — absolute path outside the repo for persistence
+  DB_FILE_NAME=file:/var/data/timify/timify.db
+  ```
+
+  <Tip>
+    In production, use an absolute path on a persistent volume so the database
+    file survives container restarts or redeployments.
+  </Tip>
+</ParamField>
+
+<ParamField query="BETTER_AUTH_SECRET" type="string" required>
+  A secret string used by better-auth to sign and verify session tokens. This
+  value must be kept confidential. A compromised secret allows an attacker to
+  forge valid session cookies.
+
+  <Warning>
+    `BETTER_AUTH_SECRET` must be **at least 32 characters** and generated from a
+    cryptographically secure random source. Never reuse the same secret across
+    environments, and never commit it to source control.
+
+    Generate a strong secret with:
+
+    ```bash
+    openssl rand -base64 32
+    ```
+  </Warning>
+
+  **Examples:**
+
+  ```ini
+  # Development (still use a real random value)
+  BETTER_AUTH_SECRET=kJ9mP2xQwL8nR5vT1uY6cA3bE0hF7dG4
+
+  # Production (generate a fresh value — never reuse dev secrets)
+  BETTER_AUTH_SECRET=sZ2aW8yN4oX6qD1mK3pV7rU9tB5cF0eH
+  ```
+</ParamField>
+
+<ParamField query="BETTER_AUTH_URL" type="string" required default="http://localhost:3000">
+  The fully-qualified base URL of the Timify app. better-auth uses this value
+  for trusted origin validation and for constructing callback URLs. It must
+  exactly match the URL your browser uses to reach the app — including the
+  protocol and port.
+
+  **Examples:**
+
+  ```ini
+  # Local development
+  BETTER_AUTH_URL=http://localhost:3000
+
+  # LAN access during development
+  BETTER_AUTH_URL=http://192.168.1.10:3000
+
+  # Production
+  BETTER_AUTH_URL=https://timify.example.com
+  ```
+
+  <Warning>
+    In production, `BETTER_AUTH_URL` must use `https://`. Running auth over
+    plain HTTP in production exposes session tokens to interception. Remember
+    to also set `useSecureCookies: true` in `src/lib/auth.ts` when moving to
+    HTTPS.
+  </Warning>
+</ParamField>
+
+## Environment-Specific Recommendations
+
+<Accordion title="Development environment">
+  During local development the defaults work out of the box. You only need to
+  supply `BETTER_AUTH_SECRET` since it has no default value.
+
+  ```ini .env.local
+  BETTER_AUTH_SECRET=your-local-dev-secret-min-32-chars
+  BETTER_AUTH_URL=http://localhost:3000
+  # DB_FILE_NAME defaults to file:./src/db/local.db — no change needed
+  ```
+</Accordion>
+
+<Accordion title="Production environment">
+  In production, all three variables must be explicitly set:
+
+  ```ini .env
+  DB_FILE_NAME=file:/var/data/timify/timify.db
+  BETTER_AUTH_SECRET=<output-of-openssl-rand-base64-32>
+  BETTER_AUTH_URL=https://timify.example.com
+  ```
+
+  Additionally, update `src/lib/auth.ts` to enable secure cookies:
+
+  ```ts src/lib/auth.ts (production change)
+  advanced: {
+    crossSubDomainCookies: { enabled: true },
+    useSecureCookies: true, // requires HTTPS
+  },
+  ```
+</Accordion>
+
+<Accordion title="Docker / container deployments">
+  Inject variables via your container runtime rather than bundling a `.env`
+  file into the image:
+
+  ```bash
+  docker run \
+    -e DB_FILE_NAME=file:/data/timify.db \
+    -e BETTER_AUTH_SECRET=<secret> \
+    -e BETTER_AUTH_URL=https://timify.example.com \
+    -v timify-data:/data \
+    timify:latest
+  ```
+
+  Mount a named volume at `/data` (or wherever `DB_FILE_NAME` points) to keep
+  the SQLite file across container restarts.
+</Accordion>

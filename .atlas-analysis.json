@@ -1,0 +1,96 @@
+{
+  "projectType": "saas",
+  "projectName": "Timify",
+  "projectDescription": "A lightweight, offline-first time tracking web application built with Next.js, supporting projects, time entries, tags, and daily reports.",
+  "theme": "luma",
+  "primaryColor": "#7c7c7c",
+  "lightColor": "#080808",
+  "darkColor": "#c1c1c1",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "self-hosting"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/projects",
+              "features/time-tracking",
+              "features/tags",
+              "features/reports"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment-variables",
+              "configuration/database",
+              "configuration/authentication"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Server Actions",
+            "pages": [
+              "reference/actions-projects",
+              "reference/actions-time-entries",
+              "reference/actions-tags"
+            ]
+          },
+          {
+            "group": "Data Model",
+            "pages": [
+              "reference/schema",
+              "reference/migrations"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Project-based time tracking with real-time running timers",
+    "Per-project and per-entry hourly rate support for billing",
+    "Tag system for categorizing time entries across projects",
+    "Daily hours bar charts and per-project reports with date range filtering",
+    "Email + password authentication via better-auth",
+    "SQLite database with Drizzle ORM for offline-first, low-latency operation",
+    "RTL (right-to-left) support for Persian/Farsi UI",
+    "Mobile-responsive layout with bottom navigation and sidebar",
+    "Dark/light theme switcher",
+    "Server Actions for form mutations with optimistic state feedback"
+  ],
+  "publicApiSurface": [
+    "createProject(formData: FormData): Promise<CreateProjectState>",
+    "editProject(formData: FormData): Promise<EditProjectState>",
+    "getProjects(): Promise<Project[]>",
+    "retrieveProject(id: string): Promise<Project>",
+    "createTimeEntry(formData: FormData): Promise<CreateTimeEntryState>",
+    "editTimeEntry(formData: FormData): Promise<EditTimeEntryState>",
+    "stopTimeEntry(formData: FormData): Promise<StopTimeEntryState>",
+    "deleteTimeEntry(formData: FormData): Promise<DeleteTimeEntryState>",
+    "getTimeEntry(projectId: string): Promise<TimeEntry[]>",
+    "createTag(formData: FormData): Promise<CreateTagState>",
+    "editTag(formData: FormData): Promise<EditTagState>",
+    "deleteTag(formData: FormData): Promise<DeleteTagState>",
+    "getTags(): Promise<Tag[]>",
+    "addTagToTimeEntry(formData: FormData): Promise<AddTagState>",
+    "removeTagFromTimeEntry(formData: FormData): Promise<RemoveTagState>",
+    "getReports(id: string, startDate?: Date, endDate?: Date): Promise<DailyHoursData[]>",
+    "calculateDuration({ startTime, endTime, showFormatted }): string | number",
+    "formatDuration(seconds: number): string",
+    "authClient (better-auth React client)"
+  ]
+}

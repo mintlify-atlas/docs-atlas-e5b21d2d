@@ -1,0 +1,457 @@
+---
+title: "Timify Database Schema Reference (SQLite + Drizzle)"
+sidebarTitle: "Schema"
+description: "Complete reference for every table, column, relation, and cascade constraint in Timify's SQLite database, managed through Drizzle ORM."
+---
+
+Timify's database is a single SQLite file managed by Drizzle ORM. The schema lives in `src/db/schema.ts` and is split into two groups: four **auth tables** owned by better-auth, and four **application tables** that hold your projects, time entries, and tags. All primary keys use text UUIDs; timestamps are stored as Unix epoch integers and surfaced as JavaScript `Date` objects by Drizzle's `{ mode: "timestamp" }` option.
+
+---
+
+## Auth Tables
+
+These four tables are created and maintained by [better-auth](https://better-auth.com). You should not write to them directly; interact with them through the better-auth client/server APIs.
+
+### `user`
+
+Stores each registered user's core identity. The `email` column carries a unique constraint enforced at the database level.
+
+<ResponseField name="id" type="string" required>
+  Primary key. A text UUID assigned by better-auth at registration.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name of the user.
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Unique email address. Used as the login identifier.
+</ResponseField>
+
+<ResponseField name="emailVerified" type="boolean" required>
+  Whether the user has confirmed their email address. Defaults to `false`.
+</ResponseField>
+
+<ResponseField name="image" type="string">
+  Optional URL to the user's avatar image.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Timestamp of account creation. Defaults to the current Unix epoch via `unixepoch()`.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Timestamp of the last update. Automatically refreshed on every write via `$onUpdateFn`.
+</ResponseField>
+
+---
+
+### `session`
+
+Holds active authentication sessions. Each user may have **at most one** session at a time, enforced by a unique index on `userId`.
+
+<ResponseField name="id" type="string" required>
+  Primary key. A text UUID.
+</ResponseField>
+
+<ResponseField name="expiresAt" type="Date" required>
+  The point in time after which this session is invalid and must be re-authenticated.
+</ResponseField>
+
+<ResponseField name="token" type="string" required>
+  Unique opaque session token sent to the client. Carries a database-level `UNIQUE` constraint.
+</ResponseField>
+
+<ResponseField name="ipAddress" type="string">
+  Optional IP address captured at session creation.
+</ResponseField>
+
+<ResponseField name="userAgent" type="string">
+  Optional `User-Agent` header captured at session creation.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Foreign key → `user.id`. Cascade-deletes this session when the parent user is removed. Covered by unique index `session_userId_idx`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Session creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+<Warning>
+  The unique index on `userId` means a user can only hold **one active session**. better-auth handles session rotation automatically; avoid inserting rows directly.
+</Warning>
+
+---
+
+### `account`
+
+Links a user to an OAuth provider account or a local credential. A unique index on `userId` (`account_userId_idx`) ensures one account record per user.
+
+<ResponseField name="id" type="string" required>
+  Primary key. A text UUID.
+</ResponseField>
+
+<ResponseField name="accountId" type="string" required>
+  The user's identifier within the external provider (e.g. a GitHub user ID).
+</ResponseField>
+
+<ResponseField name="providerId" type="string" required>
+  Identifier for the auth provider, e.g. `"github"` or `"credential"`.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Foreign key → `user.id`. Cascade-deletes this account record when the parent user is removed.
+</ResponseField>
+
+<ResponseField name="accessToken" type="string">
+  OAuth access token, if issued by the provider.
+</ResponseField>
+
+<ResponseField name="refreshToken" type="string">
+  OAuth refresh token, if issued by the provider.
+</ResponseField>
+
+<ResponseField name="idToken" type="string">
+  OIDC identity token, if issued by the provider.
+</ResponseField>
+
+<ResponseField name="accessTokenExpiresAt" type="Date">
+  Expiry timestamp for the access token.
+</ResponseField>
+
+<ResponseField name="refreshTokenExpiresAt" type="Date">
+  Expiry timestamp for the refresh token.
+</ResponseField>
+
+<ResponseField name="scope" type="string">
+  Space-separated OAuth scopes that were granted.
+</ResponseField>
+
+<ResponseField name="password" type="string">
+  Hashed password for credential-based (email/password) accounts. `null` for OAuth accounts.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Record creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+---
+
+### `verification`
+
+Stores short-lived tokens used for email verification and password-reset flows. A unique index on `identifier` (`verification_identifier_idx`) prevents duplicate pending verifications for the same target.
+
+<ResponseField name="id" type="string" required>
+  Primary key. A text UUID.
+</ResponseField>
+
+<ResponseField name="identifier" type="string" required>
+  The target being verified — typically an email address or phone number. Unique per row.
+</ResponseField>
+
+<ResponseField name="value" type="string" required>
+  The secret token or OTP value to be checked against user input.
+</ResponseField>
+
+<ResponseField name="expiresAt" type="Date" required>
+  Expiry timestamp after which the verification record should be considered invalid.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Record creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+---
+
+## Application Tables
+
+These tables form the core of Timify's time-tracking domain. All IDs are auto-generated via `crypto.randomUUID()` through Drizzle's `$defaultFn`.
+
+### `projects`
+
+Represents a named billable or non-billable project that groups time entries together.
+
+<ResponseField name="id" type="string" required>
+  Primary key. UUID generated at insert time via `crypto.randomUUID()`.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Foreign key → `user.id`. Cascade-deletes all projects when the parent user is removed.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Human-readable project name shown throughout the UI.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Optional free-text description of the project's purpose.
+</ResponseField>
+
+<ResponseField name="color" type="string">
+  Hex color code used to visually distinguish the project in the UI. Defaults to `#3b82f6` (blue).
+</ResponseField>
+
+<ResponseField name="hourlyRate" type="number">
+  Default billing rate in the user's chosen currency. Defaults to `0`. Individual time entries can override this value.
+</ResponseField>
+
+<ResponseField name="isActive" type="boolean">
+  Whether the project is currently active. Inactive projects are hidden from timers but retained for reporting. Defaults to `true`.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Record creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+---
+
+### `time_entries`
+
+Each row represents a single tracked interval of work. A running entry has `isRunning = true` and a null `endTime`; a stopped entry has both `endTime` and `duration` populated.
+
+<ResponseField name="id" type="string" required>
+  Primary key. UUID generated at insert time via `crypto.randomUUID()`.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Foreign key → `user.id`. Cascade-deletes all time entries when the parent user is removed.
+</ResponseField>
+
+<ResponseField name="projectId" type="string">
+  Optional foreign key → `projects.id`. When the referenced project is deleted, this column is set to `null` (the entry is preserved but un-linked).
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  Short label for what was worked on during this interval.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Optional longer description or notes about the work.
+</ResponseField>
+
+<ResponseField name="startTime" type="Date">
+  When the timer was started. Defaults to the current Unix epoch at insert time.
+</ResponseField>
+
+<ResponseField name="endTime" type="Date">
+  When the timer was stopped. `null` for currently running entries.
+</ResponseField>
+
+<ResponseField name="duration" type="number">
+  Pre-calculated duration in **seconds**. Populated when the entry is stopped. `null` for running entries.
+</ResponseField>
+
+<ResponseField name="isRunning" type="boolean">
+  `true` while the timer is actively counting. Defaults to `true` at insert.
+</ResponseField>
+
+<ResponseField name="billable" type="boolean">
+  Whether this entry should count toward billable hours. Defaults to `false`.
+</ResponseField>
+
+<ResponseField name="hourlyRate" type="number">
+  Per-entry rate override. When set, this takes precedence over the parent project's `hourlyRate`. Optional.
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Record creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+<Note>
+  `duration` is a **cached** computed field. It equals `endTime - startTime` in seconds and is written when the entry is stopped. Always treat it as a derived value; for running entries, compute elapsed time from `startTime` and the current clock.
+</Note>
+
+---
+
+### `tags`
+
+User-defined labels used to categorize time entries. Each tag belongs to one user and can be applied to many time entries.
+
+<ResponseField name="id" type="string" required>
+  Primary key. UUID generated at insert time via `crypto.randomUUID()`.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Foreign key → `user.id`. Cascade-deletes all tags when the parent user is removed.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name of the tag, e.g. `"deep-work"` or `"client-abc"`.
+</ResponseField>
+
+<ResponseField name="color" type="string">
+  Hex color code for the tag badge. Defaults to `#9ca3af` (gray).
+</ResponseField>
+
+<ResponseField name="createdAt" type="Date" required>
+  Record creation timestamp. Defaults to the current Unix epoch.
+</ResponseField>
+
+<ResponseField name="updatedAt" type="Date" required>
+  Last-modified timestamp. Automatically refreshed on every write.
+</ResponseField>
+
+---
+
+### `time_entry_tags`
+
+Join table implementing the many-to-many relationship between `time_entries` and `tags`. A composite unique index on `(timeEntryId, tagId)` prevents the same tag from being applied to the same entry twice.
+
+<ResponseField name="id" type="string" required>
+  Primary key. UUID generated at insert time via `crypto.randomUUID()`.
+</ResponseField>
+
+<ResponseField name="timeEntryId" type="string" required>
+  Foreign key → `time_entries.id`. Cascade-deletes this join row when the parent time entry is removed.
+</ResponseField>
+
+<ResponseField name="tagId" type="string" required>
+  Foreign key → `tags.id`. Cascade-deletes this join row when the referenced tag is removed.
+</ResponseField>
+
+<Tip>
+  The unique index `unique_time_entry_tag` on `(time_entry_id, tag_id)` is the canonical guard against duplicate tag assignments. Rely on this constraint rather than application-level deduplication.
+</Tip>
+
+---
+
+## Relations
+
+Drizzle relations provide TypeScript type safety for eager-loading queries. They do not create extra SQL constraints — all referential integrity is handled by the foreign keys described above.
+
+<Expandable title="usersRelations">
+  Defined on the `user` table. Gives a user access to all owned records:
+
+  | Relation field | Type | Points to |
+  |---|---|---|
+  | `projects` | `many` | `projects` |
+  | `timeEntries` | `many` | `time_entries` |
+  | `tags` | `many` | `tags` |
+  | `sessions` | `many` | `session` |
+  | `accounts` | `many` | `account` |
+</Expandable>
+
+<Expandable title="projectsRelations">
+  Defined on the `projects` table.
+
+  | Relation field | Type | Points to | Join fields |
+  |---|---|---|---|
+  | `user` | `one` | `user` | `projects.userId → user.id` |
+  | `timeEntries` | `many` | `time_entries` | — |
+</Expandable>
+
+<Expandable title="timeEntriesRelations">
+  Defined on the `time_entries` table.
+
+  | Relation field | Type | Points to | Join fields |
+  |---|---|---|---|
+  | `user` | `one` | `user` | `time_entries.userId → user.id` |
+  | `project` | `one` | `projects` | `time_entries.projectId → projects.id` |
+  | `tags` | `many` | `time_entry_tags` | — |
+</Expandable>
+
+<Expandable title="tagsRelations">
+  Defined on the `tags` table.
+
+  | Relation field | Type | Points to | Join fields |
+  |---|---|---|---|
+  | `user` | `one` | `user` | `tags.userId → user.id` |
+  | `timeEntries` | `many` | `time_entry_tags` | — |
+</Expandable>
+
+<Expandable title="timeEntryTagsRelations">
+  Defined on the `time_entry_tags` join table.
+
+  | Relation field | Type | Points to | Join fields |
+  |---|---|---|---|
+  | `timeEntry` | `one` | `time_entries` | `time_entry_tags.timeEntryId → time_entries.id` |
+  | `tag` | `one` | `tags` | `time_entry_tags.tagId → tags.id` |
+</Expandable>
+
+<Expandable title="sessionRelations / accountRelations">
+  Both `session` and `account` expose a single `user` one-relation pointing back to `user.id`, enabling reverse lookups from auth records to the owning user.
+</Expandable>
+
+---
+
+## Cascade Delete Summary
+
+Understanding delete propagation is critical when removing records.
+
+| Deleted record | Affected child records | Behavior |
+|---|---|---|
+| `user` | `session`, `account`, `projects`, `time_entries`, `tags` | **Cascade delete** — all owned rows are removed |
+| `projects` row | `time_entries.projectId` | **Set null** — entries are kept, project link cleared |
+| `time_entries` row | `time_entry_tags` | **Cascade delete** — join rows are removed |
+| `tags` row | `time_entry_tags` | **Cascade delete** — join rows are removed |
+
+---
+
+## Unique Constraints Summary
+
+| Table | Constraint | Columns |
+|---|---|---|
+| `user` | `user_email_unique` | `email` |
+| `session` | `session_token_unique` | `token` |
+| `session` | `session_userId_idx` | `user_id` |
+| `account` | `account_userId_idx` | `user_id` |
+| `verification` | `verification_identifier_idx` | `identifier` |
+| `time_entry_tags` | `unique_time_entry_tag` | `time_entry_id, tag_id` |
+
+---
+
+## Example: Querying with Drizzle
+
+The `db` singleton exported from `src/db/index.ts` connects via `@libsql/client` and is the entry point for all queries.
+
+```typescript
+import { db } from '@/db';
+import { projects, timeEntries } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+
+// Get all time entries for a project
+const entries = await db
+  .select()
+  .from(timeEntries)
+  .where(eq(timeEntries.projectId, projectId));
+```
+
+You can also use relational queries to load nested data in one call:
+
+```typescript
+import { db } from '@/db';
+import { timeEntries } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+
+// Get a single time entry including its project and tags
+const entry = await db.query.timeEntries.findFirst({
+  where: eq(timeEntries.id, entryId),
+  with: {
+    project: true,
+    tags: {
+      with: { tag: true },
+    },
+  },
+});
+```

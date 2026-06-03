@@ -1,47 +1,126 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Timify Running Locally in Under 5 Minutes"
+sidebarTitle: "Quickstart"
+description: "Step-by-step guide to cloning Timify, configuring environment variables, pushing the SQLite schema, and starting the dev server."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+Timify is a standard Next.js application with a local SQLite database — no Docker, no external services, and no cloud accounts required. Follow the steps below to go from zero to a running timer in under five minutes.
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before you begin, make sure the following tools are available on your machine:
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+- **Node.js** 18 or later (20 LTS recommended)
+- **Git**
+- A package manager: **npm** (bundled with Node.js), **pnpm**, or **yarn**
 
-## Get started
+You can verify your Node.js version with:
+
+```bash
+node --version
+```
+
+## Setup Steps
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
 
-    ```bash
-    npm install your-package
-    ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+### Clone the repository
 
-    ```bash
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+```bash
+git clone https://github.com/Aking16/timify.git && cd timify
+```
 
-    ```bash
-    your-cli start
-    ```
-  </Step>
-</Steps>
+### Install dependencies
+
+<CodeGroup>
+
+```bash npm
+npm install
+```
+
+```bash pnpm
+pnpm install
+```
+
+```bash yarn
+yarn install
+```
+
+</CodeGroup>
+
+### Create the environment file
+
+Create a `.env` file in the project root with the following variables:
+
+```bash .env
+DB_FILE_NAME=file:./src/db/local.db
+BETTER_AUTH_SECRET=your-secret-here
+BETTER_AUTH_URL=http://localhost:3000
+```
+
+<Note>
+  The `DB_FILE_NAME` path is relative to the project root and tells both Drizzle and the libsql client where to create the SQLite database file. The file is created automatically when you push the schema in the next step — no manual setup required.
+
+  `BETTER_AUTH_SECRET` must be a long, randomly generated string. You can generate one with:
+
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+</Note>
+
+### Push the database schema
+
+Drizzle's `push` command introspects `src/db/schema.ts` and applies all table definitions directly to the SQLite file — no migration files are written during local development with this command.
+
+```bash
+npx drizzle-kit push
+```
+
+You should see output confirming that each table (`user`, `session`, `account`, `verification`, `projects`, `time_entries`, `tags`, `time_entry_tags`) was created successfully.
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  To visually inspect your database at any time, run `npx drizzle-kit studio` and open the URL it prints. This launches the Drizzle Studio UI in your browser.
 </Tip>
+
+### Start the development server
+
+```bash
+npm run dev
+```
+
+Next.js will start on **http://localhost:3000** by default.
+
+### Open the app and start tracking
+
+Navigate to [http://localhost:3000](http://localhost:3000) in your browser. You will be redirected to `/auth` to register a new account. Once signed in:
+
+1. **Create a project** — give it a name, pick a colour, and optionally set an hourly rate.
+2. **Add a time entry** — select your project and hit the start button to begin a live timer.
+3. **Attach tags** — create colour-coded tags and apply them to entries for cross-project categorisation.
+
+</Steps>
+
+## Available Commands
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the Next.js development server with hot reload |
+| `npm run build` | Create an optimised production build |
+| `npm run start` | Run the production build locally |
+| `npm run lint` | Run ESLint (flat config via `eslint.config.mjs`) |
+| `npx drizzle-kit push` | Push schema changes to the SQLite database |
+| `npx drizzle-kit studio` | Open Drizzle Studio database viewer |
+
+## Troubleshooting
+
+<Accordion title="The app redirects me to /auth but registration fails">
+  Check that `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are set in your `.env` file and that the URL exactly matches the origin your browser is using (e.g. `http://localhost:3000`). The `trustedOrigins` list in `src/lib/auth.ts` must include your origin.
+</Accordion>
+
+<Accordion title="drizzle-kit push reports a missing DB_FILE_NAME">
+  Ensure your `.env` file is in the project root (the same directory as `package.json`) and that the value uses the `file:` prefix, for example `file:./src/db/local.db`.
+</Accordion>
+
+<Accordion title="I see a React Compiler warning in the console">
+  Timify enables the React Compiler via `reactCompiler: true` in `next.config.ts`. Do not add manual `useMemo` or `useCallback` calls — the compiler handles memoisation automatically. Suppressing compiler warnings by disabling it is not recommended.
+</Accordion>

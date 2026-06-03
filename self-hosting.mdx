@@ -1,0 +1,158 @@
+---
+title: "Self-Hosting Timify on Your Own Infrastructure"
+sidebarTitle: "Self-Hosting"
+description: "Build Timify for production, persist your SQLite database across deploys, and harden authentication settings for your public domain."
+---
+
+Because Timify stores all data in a local SQLite file, self-hosting is intentionally straightforward — there is no managed database to provision and no external service to authenticate against. The sections below cover everything you need to take Timify from a development checkout to a production deployment.
+
+## Environment Variables
+
+The following environment variables are required in every production environment. Set them in your hosting platform's secrets manager, a `.env.production` file (not committed to version control), or directly in your process environment.
+
+| Variable | Required | Description |
+|---|---|---|
+| `DB_FILE_NAME` | ✅ | Path to the SQLite file, e.g. `file:/data/timify.db` |
+| `BETTER_AUTH_SECRET` | ✅ | Long random string used to sign session tokens |
+| `BETTER_AUTH_URL` | ✅ | Full public URL of your deployment, e.g. `https://timify.example.com` |
+
+<Warning>
+  Never reuse your development `BETTER_AUTH_SECRET` in production. Generate a fresh secret with a cryptographically secure method:
+
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  ```
+</Warning>
+
+## Building and Starting the App
+
+<Steps>
+
+### Create a production build
+
+```bash
+npm run build
+```
+
+Next.js compiles, optimises, and bundles the application into the `.next` directory. The React Compiler (`reactCompiler: true`) and component caching (`cacheComponents: true`) are both active during the build, so no extra flags are needed.
+
+### Run the production server
+
+```bash
+npm run start
+```
+
+The server listens on port **3000** by default. Use a reverse proxy (nginx, Caddy, Traefik) to terminate TLS and forward traffic to it.
+
+</Steps>
+
+## SQLite File Persistence
+
+Timify's entire state lives in a single SQLite file. The path is controlled by the `DB_FILE_NAME` environment variable (default: `file:./src/db/local.db`).
+
+<Warning>
+  If your hosting environment uses ephemeral or read-only filesystems — such as most serverless platforms, container registries, or PaaS build images — the SQLite file will be lost on every restart unless you mount a persistent volume.
+</Warning>
+
+### Persistent volume for containers
+
+When deploying with Docker or a container orchestrator, mount a persistent volume to the directory containing your database file and point `DB_FILE_NAME` at that path:
+
+```yaml docker-compose.yml
+services:
+  timify:
+    image: your-timify-image
+    volumes:
+      - timify_data:/data
+    environment:
+      DB_FILE_NAME: file:/data/timify.db
+      BETTER_AUTH_SECRET: "<your-secret>"
+      BETTER_AUTH_URL: "https://timify.example.com"
+
+volumes:
+  timify_data:
+```
+
+<Tip>
+  Choose a volume path that is **outside** the application directory (e.g. `/data/timify.db` rather than `/app/src/db/local.db`) so that re-building or replacing the application container image cannot accidentally shadow the database file.
+</Tip>
+
+## Applying the Database Schema in Production
+
+Before starting the app for the first time (and after any schema change), apply the Drizzle schema to your SQLite file.
+
+<Tabs>
+  <Tab title="Direct push (recommended for SQLite)">
+    ```bash
+    DB_FILE_NAME=file:/data/timify.db npx drizzle-kit push
+    ```
+
+    This command introspects `src/db/schema.ts` and creates or alters tables in-place. It is idempotent and safe to re-run.
+  </Tab>
+  <Tab title="Migration files">
+    If you have generated migration files (stored in the `./drizzle/` output directory configured in `drizzle.config.ts`), you can apply them with:
+
+    ```bash
+    npx drizzle-kit migrate
+    ```
+
+    Migration files give you a reviewable audit trail of every schema change, which is useful for team environments.
+  </Tab>
+</Tabs>
+
+## Authentication Configuration
+
+### Secure cookies
+
+The `useSecureCookies` flag in `src/lib/auth.ts` is currently set to `false` for local development over plain HTTP. **In production you must serve Timify over HTTPS and set this to `true`** to ensure session cookies carry the `Secure` attribute.
+
+```ts src/lib/auth.ts (production change required)
+advanced: {
+  crossSubDomainCookies: {
+    enabled: true,
+  },
+  useSecureCookies: true, // ← change from false to true for HTTPS production
+},
+```
+
+### Trusted origins
+
+The `trustedOrigins` array in `src/lib/auth.ts` controls which origins better-auth will accept requests from. You must add your production domain to this list, otherwise authentication requests from your public URL will be rejected.
+
+```ts src/lib/auth.ts
+trustedOrigins: [
+  process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  "https://timify.example.com", // ← add your production domain
+],
+```
+
+<Note>
+  `BETTER_AUTH_URL` is automatically included in `trustedOrigins` at runtime via `process.env.BETTER_AUTH_URL`, so setting the environment variable correctly is sufficient — you only need to hard-code additional origins (e.g. a secondary domain or a local network address) if required.
+</Note>
+
+## Deploying to Vercel
+
+Timify was bootstrapped with `create-next-app` and targets Vercel's build pipeline out of the box. You can deploy directly from the repository:
+
+1. Import the repository in the [Vercel dashboard](https://vercel.com/new).
+2. Add the three required environment variables (`DB_FILE_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`) under **Project → Settings → Environment Variables**.
+3. Vercel will run `npm run build` automatically on every push.
+
+<Warning>
+  Vercel's serverless and edge runtimes use **ephemeral filesystems**. A SQLite file written to the local disk will not persist across function invocations. For a Vercel deployment you should either use Vercel's [persistent storage integrations](https://vercel.com/docs/storage) or switch to a remote libsql-compatible database such as Turso, pointing `DB_FILE_NAME` at its connection URL.
+</Warning>
+
+## Production Checklist
+
+<Accordion title="Pre-launch checklist">
+
+- [ ] `BETTER_AUTH_SECRET` is a fresh, strong random string
+- [ ] `BETTER_AUTH_URL` is set to your full production URL (including `https://`)
+- [ ] `useSecureCookies` is set to `true` in `src/lib/auth.ts`
+- [ ] Your production domain is present in `trustedOrigins`
+- [ ] The SQLite file is on a persistent volume or persistent storage
+- [ ] `npx drizzle-kit push` has been run against the production database
+- [ ] A TLS certificate is in place and HTTP redirects to HTTPS
+- [ ] The `.env` file (or secrets) are not committed to version control
+
+</Accordion>

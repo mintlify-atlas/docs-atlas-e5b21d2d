@@ -1,0 +1,161 @@
+---
+title: "Tags: Categorize Time Entries with Color Labels"
+sidebarTitle: Tags
+description: "Learn how to create and manage tags in Timify, and how to attach or remove colored label badges from individual time entries."
+---
+
+Tags are reusable, colored labels you can attach to any time entry to add a layer of categorization beyond projects. You might use them to separate client-facing work from internal tasks, mark entries by technology, or flag items for review. Tags are displayed as small chips or badges directly on the entry card, so you can scan them at a glance without opening an entry.
+
+## Tags data shape
+
+Each row in the `tags` table holds the following fields.
+
+<ParamField path="id" type="string" required>
+  UUID primary key, auto-generated with `crypto.randomUUID()` on insert.
+</ParamField>
+
+<ParamField path="userId" type="string" required>
+  Foreign key referencing the `user` table. Deleting a user cascades and removes all their tags.
+</ParamField>
+
+<ParamField path="name" type="string" required>
+  The display name of the tag. Must be non-empty and at most **16 characters** long.
+</ParamField>
+
+<ParamField path="color" type="string">
+  Hex color code used to render the tag chip. Defaults to `#9ca3af` (Tailwind gray-400) when not supplied.
+</ParamField>
+
+<ParamField path="createdAt" type="timestamp">
+  Creation timestamp, set automatically by SQLite via `unixepoch()`.
+</ParamField>
+
+<ParamField path="updatedAt" type="timestamp">
+  Last-updated timestamp, refreshed on every write via Drizzle's `$onUpdateFn`.
+</ParamField>
+
+---
+
+## Many-to-many relationship: `time_entry_tags`
+
+Tags and time entries share a many-to-many relationship managed through the `time_entry_tags` junction table. A unique index on `(timeEntryId, tagId)` prevents duplicate associations.
+
+<Accordion title="time_entry_tags table fields">
+  <ParamField path="id" type="string" required>
+    UUID primary key, auto-generated on insert.
+  </ParamField>
+  <ParamField path="timeEntryId" type="string" required>
+    Foreign key referencing `time_entries.id`. Cascades on delete — removing an entry removes all its tag associations.
+  </ParamField>
+  <ParamField path="tagId" type="string" required>
+    Foreign key referencing `tags.id`. Cascades on delete — removing a tag removes all its entry associations.
+  </ParamField>
+</Accordion>
+
+---
+
+## Creating a tag
+
+Navigate to `/app/tags` and click the **New Tag** button to open the create dialog.
+
+<Steps>
+  <Step title="Enter a tag name">
+    Type a short, descriptive name. The `createTag` action validates that the name is non-empty and no longer than 16 characters.
+  </Step>
+  <Step title="Pick a color (optional)">
+    Choose a hex color for the tag chip. If you leave this blank, Timify uses the default color `#9ca3af`.
+  </Step>
+  <Step title="Save the tag">
+    `createTag` inserts the row into `tags` under your `userId`, revalidates the `get-tags` cache tag, and returns the newly created tag object.
+  </Step>
+</Steps>
+
+### Validation rules for `createTag`
+
+| Field | Rule |
+|---|---|
+| `name` | Required · non-empty · maximum 16 characters |
+| `color` | Optional · hex color string · `null` accepted |
+
+---
+
+## Editing a tag
+
+Open the **⋮** menu on a tag card on the `/app/tags` page and select **Edit**. The `editTag` server action updates `name` and `color` for the given `id`.
+
+### Validation rules for `editTag`
+
+| Field | Rule |
+|---|---|
+| `id` | Required · existing tag UUID |
+| `name` | Required · non-empty · maximum 16 characters |
+| `color` | Optional · hex color string |
+
+After a successful update, `editTag` calls `revalidateTag("get-tags", "max")` so the tag list and all entry chips refresh immediately.
+
+---
+
+## Deleting a tag
+
+Click **Delete** in the tag card's action menu. `deleteTag(id)` verifies your session, runs `db.delete(tags).where(eq(tags.id, id))`, and revalidates the cache.
+
+<Warning>
+  Deleting a tag removes it from **all time entries** it was attached to. Because `time_entry_tags.tagId` has `onDelete: "cascade"`, every row in the junction table for that tag is automatically deleted. This action cannot be undone.
+</Warning>
+
+---
+
+## Attaching a tag to a time entry
+
+From any entry card, click the **tag icon** or open the entry's detail panel and select a tag from the dropdown. This calls `addTagToTimeEntry(timeEntryId, tagId)`.
+
+```ts
+// src/actions/time-entry-tags/add-tag-to-time-entry.ts
+await db.insert(timeEntryTags).values({
+  timeEntryId,
+  tagId,
+});
+```
+
+<Note>
+  The unique index `unique_time_entry_tag` on `(timeEntryId, tagId)` means adding the same tag to the same entry twice will throw a database constraint error. The UI prevents duplicates by hiding already-attached tags from the selection list.
+</Note>
+
+---
+
+## Removing a tag from a time entry
+
+Click the **×** on a tag chip in the entry card or deselect it in the tag picker. This calls `removeTagFromTimeEntry(timeEntryId, tagId)`.
+
+```ts
+// src/actions/time-entry-tags/remove-tag-from-time-entry.ts
+await db
+  .delete(timeEntryTags)
+  .where(
+    and(
+      eq(timeEntryTags.tagId, tagId),
+      eq(timeEntryTags.timeEntryId, timeEntryId)
+    )
+  );
+```
+
+Both `addTagToTimeEntry` and `removeTagFromTimeEntry` call `revalidatePath("/project/")` so the entry list re-renders with the updated tag chips.
+
+---
+
+## Fetching all tags
+
+The `getTags()` server action retrieves every tag belonging to the current user. It uses Next.js `"use cache"` with the `get-tags` cache tag so results are served from memory on repeat requests.
+
+```ts
+// src/actions/tags/get-tags.ts
+export async function getTags(): Promise<InferSelectModel<typeof tags>[]> {
+  "use cache";
+  cacheTag("get-tags");
+  return db.select().from(tags);
+}
+```
+
+<Tip>
+  The `getTimeEntries` action performs a `LEFT JOIN` across `time_entry_tags` and `tags` to return each entry with its full tag list pre-populated, so the UI never needs a second round-trip just to render tag chips.
+</Tip>

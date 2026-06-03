@@ -1,0 +1,210 @@
+---
+title: "Time Tracking: Start, Stop, and Manage Entries"
+sidebarTitle: Time Tracking
+description: "Discover how Timify's one-click timer works, how real-time duration is displayed, and how to edit or delete individual time entries."
+---
+
+Time tracking in Timify is designed to stay out of your way. A single button press starts a timer against the active project; another press stops it. Behind the scenes, Timify records `startTime` and `endTime` as Unix timestamps, calculates `duration` in seconds, and immediately reflects the running entry as a live, ticking clock in the UI. All data is stored locally in SQLite so everything works completely offline.
+
+## Time entry data shape
+
+Each row in the `time_entries` table holds the following fields.
+
+<ParamField path="id" type="string" required>
+  UUID primary key, auto-generated with `crypto.randomUUID()` on insert.
+</ParamField>
+
+<ParamField path="userId" type="string" required>
+  Foreign key referencing the `user` table. Deleting a user cascades and removes all their time entries.
+</ParamField>
+
+<ParamField path="projectId" type="string">
+  Foreign key referencing the `projects` table. Set to `null` if the associated project is deleted (`onDelete: "set null"`).
+</ParamField>
+
+<ParamField path="title" type="string">
+  Short label for the entry. Must be between 4 and 32 characters when edited. New entries default to a placeholder title.
+</ParamField>
+
+<ParamField path="description" type="string">
+  Longer description. Must be at least 4 characters when edited.
+</ParamField>
+
+<ParamField path="startTime" type="timestamp">
+  When the timer was started. Defaults to the current Unix time via `unixepoch()`. Used as the reference point for all duration calculations.
+</ParamField>
+
+<ParamField path="endTime" type="timestamp">
+  When the timer was stopped. `null` while the entry is still running.
+</ParamField>
+
+<ParamField path="duration" type="integer">
+  Elapsed time in **seconds**, stored as a calculated field when the timer stops: `Math.floor((endTime - startTime) / 1000)`. `null` while running.
+</ParamField>
+
+<ParamField path="isRunning" type="boolean">
+  `true` while the timer is active. Defaults to `true` on insert. Set to `false` when stopped.
+</ParamField>
+
+<ParamField path="billable" type="boolean">
+  Whether this entry should count toward billing. Defaults to `false`.
+</ParamField>
+
+<ParamField path="hourlyRate" type="number">
+  Per-entry rate override. When set, this takes precedence over the parent project's `hourlyRate`. Optional — `null` means "use project rate".
+</ParamField>
+
+<ParamField path="createdAt" type="timestamp">
+  Creation timestamp, set automatically by SQLite.
+</ParamField>
+
+<ParamField path="updatedAt" type="timestamp">
+  Last-updated timestamp, refreshed on every write via Drizzle's `$onUpdateFn`.
+</ParamField>
+
+---
+
+## Starting a timer
+
+<Steps>
+  <Step title="Select an active project">
+    A project must be selected before a timer can start. If none is active, Timify redirects you to `/app/projects`. The active project is stored in `localStorage` under the key `"active-project"`.
+  </Step>
+  <Step title="Press Start Timer">
+    Click the **Start Timer** button in the sidebar or the bottom navigation bar. This calls the `createTimeEntry` server action with the current `projectId`.
+  </Step>
+  <Step title="Existing timers are stopped automatically">
+    Before inserting the new entry, `createTimeEntry` queries all running entries for your user (`isRunning = true`) and stops each one by computing its duration and setting `isRunning = false`, `endTime = now`.
+  </Step>
+  <Step title="New entry is inserted">
+    A fresh row is inserted into `time_entries` with `isRunning = true`, `startTime` defaulting to the current Unix time, and placeholder `title` / `description` values that you can edit immediately.
+  </Step>
+</Steps>
+
+<Note>
+  Only **one** timer can be running at a time per user. Starting a second timer automatically stops all currently running entries before creating the new one.
+</Note>
+
+---
+
+## Real-time duration display
+
+While a timer is running, the duration shown in the entry card ticks every second. This is powered by the `useRealtimeDuration` hook.
+
+```ts
+// src/hooks/use-realtime-duration.ts
+export function useRealtimeDuration(
+  startTime: Date | null,
+  isRunning: boolean,
+  staticDuration?: number | null
+) {
+  const [duration, setDuration] = useState<string | number>(() =>
+    isRunning
+      ? calculateDuration({ startTime, showFormatted: true })
+      : formatDuration(staticDuration ?? 0)
+  );
+
+  // Sync static duration when entry is no longer running
+  useEffect(() => {
+    if (!isRunning) {
+      setDuration(formatDuration(staticDuration ?? 0));
+    }
+  }, [staticDuration, isRunning]);
+
+  // Tick every second only when isRunning is true
+  useInterval(
+    () => {
+      if (startTime) {
+        const newDuration = calculateDuration({ startTime, showFormatted: true });
+        setDuration(newDuration);
+      }
+    },
+    isRunning ? 1000 : undefined
+  );
+
+  return duration;
+}
+```
+
+<CardGroup cols={2}>
+  <Card title="Running entry" icon="clock">
+    The hook fires `calculateDuration` every 1 000 ms using `ahooks/useInterval`, displaying elapsed time as `H:MM:SS` or `MM:SS`.
+  </Card>
+  <Card title="Stopped entry" icon="circle-check">
+    The interval is paused (`delay = undefined`) and the formatted `staticDuration` from the database is displayed instead.
+  </Card>
+</CardGroup>
+
+### Duration formatting
+
+The `formatDuration(seconds)` utility converts raw seconds to a human-readable string:
+
+```ts
+// src/lib/calculate-duration.ts
+export function formatDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  }
+  return `${minutes}:${secs.toString().padStart(2, "0")}`;
+}
+```
+
+---
+
+## Stopping a timer
+
+Click the **Stop** button on the running entry card. This calls `stopTimeEntry` with the entry's `id`.
+
+```
+duration = Math.floor((now - startTime) / 1000)   // in seconds
+```
+
+The action then writes `isRunning: false`, `endTime: now`, and `duration` to the database in a single `db.update` call and revalidates the `get-time-entries` cache tag.
+
+<Warning>
+  If `stopTimeEntry` is called on an entry where `isRunning` is already `false`, the action returns an error and no update is made.
+</Warning>
+
+---
+
+## Editing a time entry
+
+Open the entry's edit panel by clicking the **edit (pencil)** icon on an entry card. The `editTimeEntry` server action accepts the following fields.
+
+### Validation rules for `editTimeEntry`
+
+| Field | Rule |
+|---|---|
+| `id` | Required · existing entry UUID |
+| `title` | Required · 4–32 characters |
+| `description` | Required · minimum 4 characters |
+| `startTime` | Required · ISO date string, converted to `Date` |
+| `endTime` | Optional · ISO date string, converted to `Date` |
+
+After validation, `duration` is recalculated from the new `startTime` and `endTime`:
+
+```ts
+const durationInSeconds = Math.floor(
+  ((endTime?.getTime() ?? 0) - startTime.getTime()) / 1000
+);
+```
+
+<Tip>
+  You can manually adjust `startTime` and `endTime` to correct an accidentally started or forgotten entry. The duration is always recomputed on save.
+</Tip>
+
+---
+
+## Deleting a time entry
+
+Call `deleteTimeEntry(id)` from the entry card's action menu. The action verifies your session, runs `db.delete(timeEntries).where(eq(timeEntries.id, id))`, and revalidates the entry list. This action is **permanent** — there is no undo.
+
+---
+
+## Billable entries and hourly rate override
+
+Each entry has a `billable` boolean (default `false`) and an optional `hourlyRate` (default `null`). When `hourlyRate` is set on an entry it overrides the parent project's rate for any billing calculations in reports. Toggle the **Billable** switch in the entry edit panel to mark work as billable.
