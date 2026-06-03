@@ -44,7 +44,7 @@ BETTER_AUTH_URL=http://localhost:3000
 
   <Tip>
     In production, use an absolute path on a persistent volume so the database
-    file survives container restarts or redeployments.
+    file survives redeployments.
   </Tip>
 </ParamField>
 
@@ -133,21 +133,4 @@ BETTER_AUTH_URL=http://localhost:3000
     useSecureCookies: true, // requires HTTPS
   },
   ```
-</Accordion>
-
-<Accordion title="Docker / container deployments">
-  Inject variables via your container runtime rather than bundling a `.env`
-  file into the image:
-
-  ```bash
-  docker run \
-    -e DB_FILE_NAME=file:/data/timify.db \
-    -e BETTER_AUTH_SECRET=<secret> \
-    -e BETTER_AUTH_URL=https://timify.example.com \
-    -v timify-data:/data \
-    timify:latest
-  ```
-
-  Mount a named volume at `/data` (or wherever `DB_FILE_NAME` points) to keep
-  the SQLite file across container restarts.
 </Accordion>

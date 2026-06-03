@@ -44,9 +44,9 @@ The journal file at `drizzle/meta/_journal.json` records every applied migration
 
 | Index | Tag | Timestamp |
 |---|---|---|
-| 0 | `0000_typical_wolfpack` | 2025-05-14 |
-| 1 | `0001_perpetual_spitfire` | 2025-05-19 |
-| 2 | `0002_pink_darkhawk` | 2025-05-20 |
+| 0 | `0000_typical_wolfpack` | 2026-05-14 |
+| 1 | `0001_perpetual_spitfire` | 2026-05-19 |
+| 2 | `0002_pink_darkhawk` | 2026-05-20 |
 
 ---
 
@@ -170,6 +170,10 @@ ALTER TABLE "time_entry_tags"
 ---
 
 ## Drizzle Kit Commands
+
+<Note>
+  The project's `AGENTS.md` lists `npx drizzle-kit push` and `npx drizzle-kit studio` as the primary day-to-day commands. The `generate` and `migrate` commands are available for production-grade deployments where an auditable migration trail is required.
+</Note>
 
 ### `drizzle-kit push` — Sync schema directly to the database
 

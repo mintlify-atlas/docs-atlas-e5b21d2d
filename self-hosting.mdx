@@ -54,27 +54,8 @@ Timify's entire state lives in a single SQLite file. The path is controlled by t
   If your hosting environment uses ephemeral or read-only filesystems — such as most serverless platforms, container registries, or PaaS build images — the SQLite file will be lost on every restart unless you mount a persistent volume.
 </Warning>
 
-### Persistent volume for containers
-
-When deploying with Docker or a container orchestrator, mount a persistent volume to the directory containing your database file and point `DB_FILE_NAME` at that path:
-
-```yaml docker-compose.yml
-services:
-  timify:
-    image: your-timify-image
-    volumes:
-      - timify_data:/data
-    environment:
-      DB_FILE_NAME: file:/data/timify.db
-      BETTER_AUTH_SECRET: "<your-secret>"
-      BETTER_AUTH_URL: "https://timify.example.com"
-
-volumes:
-  timify_data:
-```
-
 <Tip>
-  Choose a volume path that is **outside** the application directory (e.g. `/data/timify.db` rather than `/app/src/db/local.db`) so that re-building or replacing the application container image cannot accidentally shadow the database file.
+  Choose a path that is **outside** the application directory (e.g. `/data/timify.db` rather than `./src/db/local.db`) so that redeploying or rebuilding the application cannot accidentally shadow or overwrite the database file.
 </Tip>
 
 ## Applying the Database Schema in Production
@@ -139,7 +120,7 @@ Timify was bootstrapped with `create-next-app` and targets Vercel's build pipeli
 3. Vercel will run `npm run build` automatically on every push.
 
 <Warning>
-  Vercel's serverless and edge runtimes use **ephemeral filesystems**. A SQLite file written to the local disk will not persist across function invocations. For a Vercel deployment you should either use Vercel's [persistent storage integrations](https://vercel.com/docs/storage) or switch to a remote libsql-compatible database such as Turso, pointing `DB_FILE_NAME` at its connection URL.
+  Vercel's serverless and edge runtimes use **ephemeral filesystems**. A SQLite file written to the local disk will not persist across function invocations. Timify is designed for self-hosted environments with a persistent local filesystem (a VPS, dedicated server, or container with a mounted volume). Deploying to Vercel without persistent storage is not supported.
 </Warning>
 
 ## Production Checklist

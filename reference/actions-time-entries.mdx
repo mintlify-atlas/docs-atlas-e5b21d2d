@@ -1,7 +1,7 @@
 ---
 title: "Time Entry Server Actions — Timify Reference"
 sidebarTitle: "Time Entry Actions"
-description: "Full reference for Timify's time entry Server Actions: start, edit, stop, delete, and query entries, plus the calculateDuration and formatDuration utilities."
+description: "Full reference for Timify's time entry Server Actions: start, edit, stop, delete, and query entries, plus calculateDuration and formatDuration utilities."
 ---
 
 Time entries are the core data unit in Timify — each entry represents a discrete period of tracked work linked to a project. The Server Actions in this section manage the full lifecycle of a time entry: starting a timer, editing metadata, stopping a running timer, and deleting stale records. Two pure utility functions, `calculateDuration` and `formatDuration`, are also documented here because they power the duration display logic throughout the application.
@@ -14,7 +14,7 @@ Time entries are the core data unit in Timify — each entry represents a discre
 import { createTimeEntry } from "@/actions/time-entries/create-time-entry";
 ```
 
-Starts a new time entry for a given project. Before inserting, the action finds **all currently running entries** belonging to the authenticated user, calculates their elapsed duration, and marks them as stopped. This ensures only one timer is active at any time. The new entry is inserted with `isRunning: true` and a default title/description of `"New Task"`.
+Starts a new time entry for a given project. Before inserting, the action finds **all currently running entries** belonging to the authenticated user, calculates their elapsed duration, and marks them as stopped. This ensures only one timer is active at any time. The new entry is inserted with `isRunning: true` and a server-side default title and description.
 
 ### Signature
 

@@ -437,21 +437,32 @@ const entries = await db
   .where(eq(timeEntries.projectId, projectId));
 ```
 
-You can also use relational queries to load nested data in one call:
+You can also load nested data by using explicit joins:
 
 ```typescript
 import { db } from '@/db';
-import { timeEntries } from '@/db/schema';
+import { tags, timeEntries, timeEntryTags } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 
-// Get a single time entry including its project and tags
-const entry = await db.query.timeEntries.findFirst({
-  where: eq(timeEntries.id, entryId),
-  with: {
-    project: true,
-    tags: {
-      with: { tag: true },
-    },
-  },
-});
+// Get time entries for a project, including their tags
+const rows = await db
+  .select({
+    timeEntry: timeEntries,
+    tag: tags,
+  })
+  .from(timeEntries)
+  .leftJoin(timeEntryTags, eq(timeEntries.id, timeEntryTags.timeEntryId))
+  .leftJoin(tags, eq(timeEntryTags.tagId, tags.id))
+  .where(eq(timeEntries.projectId, projectId));
+
+// Group tags onto each time entry
+const result = rows.reduce((acc, row) => {
+  const existing = acc.find((e) => e.id === row.timeEntry.id);
+  if (existing) {
+    if (row.tag) existing.tags.push(row.tag);
+  } else {
+    acc.push({ ...row.timeEntry, tags: row.tag ? [row.tag] : [] });
+  }
+  return acc;
+}, [] as Array<typeof timeEntries.$inferSelect & { tags: typeof tags.$inferSelect[] }>);
 ```

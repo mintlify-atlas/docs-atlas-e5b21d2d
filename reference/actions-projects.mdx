@@ -4,7 +4,7 @@ sidebarTitle: "Project Actions"
 description: "Complete reference for Timify's project Server Actions: create, edit, retrieve, list, and delete projects with authentication and cache revalidation."
 ---
 
-Timify's project actions are Next.js 15 Server Actions that run exclusively on the server. Every action first verifies the caller's session via `auth.api.getSession({ headers: await headers() })` and returns an error state immediately if no valid session is found. Successful mutations call `revalidatePath` and `revalidateTag` so the Next.js data cache stays consistent without a full page reload.
+Timify's project actions are Next.js 16 Server Actions that run exclusively on the server. Every action first verifies the caller's session via `auth.api.getSession({ headers: await headers() })` and returns an error state immediately if no valid session is found. Successful mutations call `revalidatePath` and `revalidateTag` so the Next.js data cache stays consistent without a full page reload.
 
 ---
 
@@ -116,7 +116,7 @@ export function CreateProjectForm() {
 import { editProject } from "@/actions/projects/edit-project";
 ```
 
-Updates an existing project record identified by `id`. All fields except `id` and `isActive` are optional — pass only the fields you want to change. The `isActive` field must always be supplied as a string (`"true"` or `"false"`) because it travels through `FormData`.
+Updates an existing project record identified by `id`. The fields `id`, `name`, and `isActive` are required; `description`, `hourlyRate`, and `color` are optional. The `isActive` field must always be supplied as a string (`"true"` or `"false"`) because it travels through `FormData`.
 
 ### Signature
 

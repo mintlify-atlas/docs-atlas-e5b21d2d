@@ -57,7 +57,7 @@ The React Compiler (`reactCompiler: true` in `next.config.ts`) automatically mem
 
 ## Database Schema at a Glance
 
-The core data model consists of five application tables alongside the four better-auth system tables (`user`, `session`, `account`, `verification`):
+The core data model consists of four application tables alongside the four better-auth system tables (`user`, `session`, `account`, `verification`):
 
 | Table | Purpose |
 |---|---|
@@ -77,10 +77,10 @@ All rows carry `created_at` / `updated_at` timestamps stored as Unix epoch integ
   <Card title="Self-Hosting" icon="server" href="/self-hosting">
     Build for production, persist your SQLite database, and configure auth for your domain.
   </Card>
-  <Card title="Configuration" icon="gear" href="/configuration">
+  <Card title="Configuration" icon="gear" href="/configuration/environment-variables">
     Environment variables, auth options, and database settings explained.
   </Card>
-  <Card title="Reference" icon="book" href="/reference">
-    Schema tables, API routes, and Drizzle migration commands.
+  <Card title="Reference" icon="book" href="/reference/schema">
+    Schema tables, server actions, and Drizzle migration commands.
   </Card>
 </CardGroup>

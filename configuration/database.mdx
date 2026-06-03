@@ -21,7 +21,7 @@ const client = createClient({
 export const db = drizzle(client);
 ```
 
-The `file:` prefix in the URL is required by the libsql protocol — it tells the client to open a local file rather than connect to a remote Turso instance.
+The `file:` prefix in the URL is required by the libsql protocol — it tells the client to open a local file rather than connect to a remote server.
 
 <Note>
   Because Timify uses `@libsql/client` (not the `better-sqlite3` synchronous
@@ -73,18 +73,12 @@ Use the following drizzle-kit commands to work with the database:
 <Steps>
   <Step title="Apply the schema to the database">
     Push all schema changes from `src/db/schema.ts` directly to the SQLite
-    file. This is the recommended workflow during development — it skips
-    generating migration files and applies changes in-place.
+    file. This is the primary development workflow — it applies changes
+    in-place without generating migration files.
 
     ```bash
     npx drizzle-kit push
     ```
-
-    <Warning>
-      `drizzle-kit push` does not generate or track migration history. For
-      production deployments where you need auditable, reversible migrations,
-      use `drizzle-kit generate` followed by `drizzle-kit migrate` instead.
-    </Warning>
   </Step>
 
   <Step title="Browse data with Drizzle Studio">
@@ -134,9 +128,8 @@ These four tables are created and owned by better-auth. Do not modify their colu
 </Accordion>
 
 <Accordion title="account — auth provider links">
-  Stores credentials and OAuth token data per provider. For email/password
-  auth, `provider_id` is `credential` and the hashed password is stored in the
-  `password` column.
+  Stores credentials per provider. For email/password auth, `provider_id` is
+  `credential` and the hashed password is stored in the `password` column.
 
   | Column | Type | Notes |
   |---|---|---|
@@ -226,11 +219,9 @@ These tables are defined in `src/db/schema.ts` and hold all Timify-specific data
 SQLite is an excellent fit for single-user or low-concurrency self-hosted deployments. Keep the following in mind when running Timify in production:
 
 <Warning>
-  SQLite does not support concurrent writes from multiple processes. If you run
-  more than one instance of Timify pointing at the same database file (e.g.,
-  multiple Node.js workers or containers), you will encounter write-lock
-  conflicts. Run a single instance, or evaluate a Turso remote database using
-  the same libsql driver if you need horizontal scaling.
+  SQLite does not support concurrent writes from multiple processes. Timify must
+  run as a **single instance** — do not point multiple Node.js workers or
+  containers at the same database file, as this will cause write-lock conflicts.
 </Warning>
 
 <Tip>

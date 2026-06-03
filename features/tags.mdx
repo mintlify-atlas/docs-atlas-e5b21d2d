@@ -1,7 +1,7 @@
 ---
-title: "Tags: Categorize Time Entries with Color Labels"
+title: "Tags in Timify: Color-Label and Categorize Time Entries"
 sidebarTitle: Tags
-description: "Learn how to create and manage tags in Timify, and how to attach or remove colored label badges from individual time entries."
+description: "Learn how to create and manage tags in Timify and attach or remove colored label badges from individual time entries for better organization."
 ---
 
 Tags are reusable, colored labels you can attach to any time entry to add a layer of categorization beyond projects. You might use them to separate client-facing work from internal tasks, mark entries by technology, or flag items for review. Tags are displayed as small chips or badges directly on the entry card, so you can scan them at a glance without opening an entry.
@@ -145,7 +145,7 @@ Both `addTagToTimeEntry` and `removeTagFromTimeEntry` call `revalidatePath("/pro
 
 ## Fetching all tags
 
-The `getTags()` server action retrieves every tag belonging to the current user. It uses Next.js `"use cache"` with the `get-tags` cache tag so results are served from memory on repeat requests.
+The `getTags()` server action retrieves all tags from the `tags` table. It uses Next.js `"use cache"` with the `get-tags` cache tag so results are served from memory on repeat requests.
 
 ```ts
 // src/actions/tags/get-tags.ts

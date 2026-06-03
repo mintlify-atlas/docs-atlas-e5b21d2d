@@ -1,5 +1,5 @@
 ---
-title: "Reports: Visualize Daily Hours Per Project"
+title: "Reports in Timify: Daily Hours Charts and Date Ranges"
 sidebarTitle: Reports
 description: "Understand how Timify aggregates time entries into daily hour totals, renders a bar chart, and surfaces summary statistics for any date range."
 ---
@@ -148,7 +148,7 @@ Above or below the bar chart, Timify renders summary stat cards that aggregate t
 
 ## Duration utility reference
 
-The `calculateDuration` helper used internally by both the real-time UI and the reports aggregation follows a consistent formula:
+The `calculateDuration` helper is used by the real-time UI (see [`useRealtimeDuration`](/features/time-tracking)) to display a live ticking clock. It follows a consistent formula:
 
 ```ts
 // src/lib/calculate-duration.ts
@@ -169,4 +169,4 @@ export function calculateDuration({
 }
 ```
 
-Pass `showFormatted: false` (the default in reports) to receive raw seconds that can be summed before converting, which avoids floating-point rounding errors from intermediate divisions.
+Pass `showFormatted: false` to receive raw seconds suitable for summing before converting to hours, which avoids floating-point rounding errors from intermediate divisions. Pass `showFormatted: true` to get a human-readable `H:MM:SS` or `MM:SS` string directly.

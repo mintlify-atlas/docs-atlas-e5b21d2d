@@ -107,7 +107,7 @@ export const authClient = createAuthClient({
 
 Sessions are stored in the `session` table in the SQLite database (see [Database](/configuration/database) for the schema). Each session row contains the user ID, an expiry timestamp, IP address, and user-agent.
 
-The `requireSession()` server action in `src/lib/auth-guard.ts` is the primary way server components and route handlers enforce authentication:
+The `requireSession()` server function in `src/lib/auth-guard.ts` is the primary way server components and route handlers enforce authentication:
 
 ```ts src/lib/auth-guard.ts
 "use server";
@@ -140,7 +140,14 @@ Call `requireSession()` at the top of any Server Component or Server Action that
 | `/auth?tab=register` | Registration page |
 | `/api/auth/[...all]` | better-auth internal API handler |
 
-After a successful login, the user lands on `/`, which immediately redirects to their active project at `/app/project/:id` or falls back to `/app/projects` if no active project is set.
+The `defaultRoutes` constants in `src/constants/routes.ts` drive navigation throughout the app:
+
+```ts src/constants/routes.ts
+export const defaultRoutes = {
+  authPage: "/auth",
+  authRedirectPage: "/",
+};
+```
 
 Sign-out is handled via `handleLogout()` in `src/lib/auth-libs.ts`, which calls `authClient.signOut()` and redirects to `/` on success:
 
